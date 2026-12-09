@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAuditClean(t *testing.T) {
@@ -42,6 +47,25 @@ func TestEscapeModulePath(t *testing.T) {
 	want := "github.com/!example/!module"
 	if got != want {
 		t.Fatalf("escapeModulePath() = %q, want %q", got, want)
+	}
+}
+
+func TestProxyLatest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/github.com/!example/!module/@latest" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"Version":"v1.4.0"}`)
+	}))
+	defer server.Close()
+	client := newProxyClient(server.URL, time.Second)
+	got, err := client.Latest(context.Background(), "github.com/Example/Module")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "v1.4.0" {
+		t.Fatalf("Latest() = %q, want v1.4.0", got)
 	}
 }
 
